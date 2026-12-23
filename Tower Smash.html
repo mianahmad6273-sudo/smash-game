@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tower Smash</title>
+<meta name="claude:search" content="Tower Smash is a one-button arcade game. The player holds to drive a ball down through a spinning tower, avoiding black slabs, with a fever mode and levels.">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:inherit;margin:0}
+html,body{height:100%;overflow:hidden;background:#2a1b5c}
+canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;background:linear-gradient(#2a1b5c,#7b3fa0 60%,#ff8a7a)}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Tower Smash. Hold to smash."></canvas>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),R=Math.random,N=8,A=Math.PI*2/N;
+let W,H,level=1,best=0,score=0,layers,cur,total,hold=false,state='ready',rot=0,air=0,t=0,wait=0,fever=0,meter=0,bits=[],shake=0,cam=0,hue,last=0,ac;
+try{level=+localStorage.getItem('tsL')||1;best=+localStorage.getItem('tsB')||0}catch(e){}
+function save(){try{localStorage.setItem('tsL',level);localStorage.setItem('tsB',best)}catch(e){}}
+function build(){total=30+level*6;hue=(level*67+170)%360;cur=cam=0;meter=fever=0;bits=[];layers=[];
+for(let i=0;i<total;i++){const n=i<6?1:Math.min(5,1+(level/2|0)+(i/25|0)),s=(i/7|0)*3;layers.push(Array.from({length:N},(_,k)=>(k-s%N+N)%N<n))}}
+function beep(f,d,type){try{ac=ac||new AudioContext();ac.resume();const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type=type||'triangle';o.frequency.value=f;g.gain.setValueAtTime(.15,n);g.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(g);g.connect(ac.destination);o.start();o.stop(n+d)}catch(e){}}
+function press(){if(state=='over'){score=0;build()}else if(state=='win'){level++;save();build()}state='play';hold=true}
+c.onpointerdown=press;c.onpointerup=c.onpointercancel=()=>hold=false;
+addEventListener('keydown',e=>{if(e.code=='Space'&&!e.repeat)press()});addEventListener('keyup',e=>{if(e.code=='Space')hold=false});
+function crunch(){try{const b=ac.createBuffer(1,ac.sampleRate*.15,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(R()*2-1)*(1-i/d.length)**3;const s=ac.createBufferSource(),f=ac.createBiquadFilter();f.type='highpass';f.frequency.value=900;s.buffer=b;s.connect(f);f.connect(ac.destination);s.start()}catch(e){}}
+function smash(){const seg=Math.floor((((Math.PI/2-rot-cur*.09)%(N*A))+N*A)%(N*A)/A);
+if(layers[cur][seg]&&fever<=0){state='over';hold=false;shake=16;beep(90,.5,'sawtooth');if(score>best)best=score;save();return}
+for(let k=0;k<N;k++){const a=k*A+rot+cur*.09+A/2,side=Math.cos(a)<0?-1:1;bits.push({x:Math.cos(a)*90,y:0,vx:side*(200+R()*300),vy:-150-R()*300,a:R()*6,life:.8,col:layers[cur][k]?'#171322':`hsl(${hue+cur*3} 85% 60%)`})}
+cur++;score+=fever>0?2:1;shake=4;beep(220+Math.min(cur*12,700),.08);crunch();
+if(fever<=0){meter+=.055;if(meter>=1){fever=3;meter=0;beep(900,.4,'square')}}
+if(cur>=total){state='win';hold=false;if(score>best)best=score;save();beep(660,.5)}}
+function wedge(y,r,a,b,col){x.fillStyle=col;x.beginPath();x.moveTo(0,y);x.ellipse(0,y,r,r*.36,0,a,b);x.closePath();x.fill()}
+function text(s,y,size,col){x.font=`800 ${size}px system-ui`;x.fillStyle=col||'#fff';x.textAlign='center';x.fillText(s,W/2,y)}
+function frame(now){const dt=Math.min((now-last)/1000,.04);last=now;rot+=dt*(1.3+Math.min(level*.08,1.2));fever=Math.max(0,fever-dt);if(!hold)meter=Math.max(0,meter-dt*.35);
+if(state=='play'&&hold){t=0;if(air>0)air=Math.max(0,air-900*dt);else{wait-=dt;if(wait<=0){smash();wait=.045}}}else if(state!='over'){t+=dt;air=Math.abs(Math.sin(t*5.5))*70}
+cam+=(cur-cam)*Math.min(1,dt*18);shake*=.86;
+const G=24,r=Math.min(W*.36,150),base=H*.45;x.clearRect(0,0,W,H);x.save();x.translate(W/2+(R()-.5)*shake,(R()-.5)*shake);
+const pg=x.createLinearGradient(-18,0,18,0);pg.addColorStop(0,'#55556e');pg.addColorStop(.35,'#ffffff');pg.addColorStop(1,'#3d3d55');x.fillStyle=pg;x.fillRect(-18,base+(cur-cam)*G,36,(total-cur)*G+20);
+for(let i=Math.min(total-1,cur+Math.ceil((H-base)/G)+2);i>=cur;i--){const y=base+(i-cam)*G;
+for(const front of[0,1])for(let k=0;k<N;k++){const a=k*A+rot+i*.09;if((Math.sin(a+A/2)>0)!=!!front)continue;const bad=layers[i][k];wedge(y+15,r,a,a+A,bad?'#08060e':`hsl(${hue+i*3} 60% 36%)`);const lit=Math.cos(a+A/2+2.2)*13;wedge(y,r,a,a+A,bad?`hsl(260 15% ${17+lit/2}%)`:`hsl(${hue+i*3} 75% ${54+lit}%)`);x.strokeStyle='#ffffff40';x.lineWidth=1.5;x.beginPath();x.ellipse(0,y,r,r*.36,0,a,a+A);x.stroke()}}
+if(cur>=total)wedge(base+(total-cam)*G,r,0,7,'#ffd23f');
+const by=base+(cur-cam)*G+r*.27-14-air;
+if(fever>0){for(let i=4;i>0;i--){x.fillStyle=`rgba(255,${120+i*25},0,${.5-i*.09})`;x.beginPath();x.arc(0,by-i*9,16-i,0,7);x.fill()}}
+if(state!='over'){x.fillStyle=`rgba(0,0,0,${.4-air/260})`;x.beginPath();x.ellipse(0,by+air+14,16-air/9,6-air/24,0,0,7);x.fill();
+const bg=x.createRadialGradient(-6,by-7,2,0,by,18);bg.addColorStop(0,'#fff');bg.addColorStop(.35,fever>0?'#ffb020':'#cfd6e6');bg.addColorStop(1,fever>0?'#b32400':'#3a4260');x.fillStyle=bg;x.beginPath();x.arc(0,by,16,0,7);x.fill()}
+for(const p of bits){p.life-=dt;p.vy+=900*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.a+=8*dt;x.save();x.translate(p.x,base+p.y+20);x.rotate(p.a);x.globalAlpha=Math.max(0,p.life);const shard=(o,col)=>{x.fillStyle=col;x.beginPath();x.moveTo(-20,-6+o);x.lineTo(8,-11+o);x.lineTo(21,3+o);x.lineTo(-9,9+o);x.fill()};shard(6,'#0007');shard(0,p.col);x.strokeStyle='#ffffff66';x.stroke();x.fillStyle='#fff';x.fillRect(p.a*7%40-20,p.a*11%24-12,3,3);x.restore()}
+bits=bits.filter(p=>p.life>0);x.restore();
+text('Level '+level,34,20);text(score,86,48);text('Best '+best,112,15,'#ffffffaa');
+x.fillStyle='#ffffff33';x.fillRect(W/2-90,124,180,8);x.fillStyle=fever>0?'#ff7b00':'#ffd23f';x.fillRect(W/2-90,124,180*(fever>0?fever/3:meter),8);x.fillRect(0,0,W*cur/total,5);
+if(state=='ready'){text('Tower Smash',H*.28,40,'#ffd23f');text('Hold to smash. Avoid black!',H*.28+34,17)}
+if(state=='over'||state=='win'){x.fillStyle='#140c30bb';x.fillRect(0,0,W,H);text(state=='win'?'Level complete!':'Game over',H*.42,38,'#ffd23f');text('Score '+score,H*.42+40,22);text(state=='win'?'Tap for next level':'Tap to try again',H*.42+90,18)}
+requestAnimationFrame(frame)}
+function size(){const d=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight,k=Math.min(w/400,h/620)||1;W=w/k;H=h/k;c.width=w*d;c.height=h*d;x.setTransform(d*k,0,0,d*k,0,0)}
+addEventListener('resize',size);size();build();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
